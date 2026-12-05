@@ -1,0 +1,148 @@
+# Decompiled with PyLingual (https://pylingual.io)
+# Internal filename: 'jarvis\\brain\\base.py'
+# Bytecode version: 3.12.0rc2 (3531)
+# Source timestamp: 1970-01-01 00:00:00 UTC (0)
+
+"""Beyin arayüzü.\n\n\"Beyin\", kullanıcıyla konuşan ve araçları çağıran yapay zekadır. Bugün tek\nuygulaması Gemini Live (ses ↔ ses). İleride Claude eklenecek; o zaman yalnızca\nbu arayüzü uygulayan yeni bir sınıf yazılır. Araçlar (`jarvis.tools`) ve ekran\n(`Listener`) aynen kalır.\n\nBeyin ekrana doğrudan dokunmaz; olan biteni `Listener` üzerinden bildirir.\nBu sayede aynı beyin masaüstü penceresine, telefona ya da bir teste\nbağlanabilir.\n"""
+from __future__ import annotations
+import time
+from abc import ABC, abstractmethod
+from typing import Protocol
+from ..personas import Persona
+class Listener(Protocol):
+    def on_state(self, state: str, label: str='') -> None:
+        """connecting | listening | thinking | speaking | idle | error | paused"""
+        return
+    def on_transcript(self, who: str, text: str) -> None:
+        """who: \'you\' | \'ai\' | \'sys\' | \'error\' — tamamlanmış bir konuşma satırı."""
+        return
+    def on_tool(self, name: str, ok: bool, summary: str) -> None:
+        return
+    def on_level(self, peak: float) -> None:
+        return
+    def on_panel(self, name: str) -> None:
+        """Bir araç çalışırken ilgili paneli öne çıkar."""
+        return
+    def on_sfx(self, name: str) -> None:
+        """\'done\' | \'error\' | \'start\' — kısa ses efekti."""
+        return
+    def on_webcam(self, active: bool) -> None:
+        return
+    def on_map(self, spot: dict) -> None:
+        """Haritayı bir yere odakla (lat, lon, label, zoom)."""
+        return
+    def on_files(self, file_paths: list[str], made: bool) -> None:
+        """Asistanın bulduğu ya da hazırladığı dosyaları sohbette kart olarak göster."""
+        return
+    def on_mic_status(self, state: str, badge: str) -> None:
+        """Mikrofon: ok | blocked | busy | none | unreachable. Sorun sürdükçe ekranda rozet (badge)."""
+        return
+    def on_mic_permission(self) -> None:
+        """İlk açılışta izin yüzünden kapalı kalan mikrofonun izni geldi: uygulama mikrofonu açar."""
+        return
+    def on_awakening(self, stage: str) -> None:
+        """ULTRON ilk kez takılı, selam yerine uyanış (\"start\"): sahneyi uygulama yürütür (jarvis.awakening)."""
+        return
+    def on_scene_turn(self, replied: bool) -> None:
+        """Sahne sürerken modelin bir turu bitti; replied: öncesinde kullanıcı konuştu/yazdı mı."""
+        return
+    def on_net_refused(self) -> None:
+        """Hikâye işlerken ULTRON internete çıkamadığını söyledi: ekranda kısa bildirim."""
+        return
+class Brain(ABC):
+    """Her beyin sağlayıcısının uyması gereken sözleşme."""
+    provider: str = 'base'
+    def __init__(self, listener: Listener, persona: Persona) -> None:
+        self.listener = listener
+        self.persona = persona
+        self.asleep = False
+        self.mic_enabled = True
+        self.last_exchange = time.monotonic()
+        self.last_user_at = time.monotonic()
+        self.last_user_text = ''
+        self.last_ai_text = ''
+        self.last_ai_proactive = False
+        self.proactive_said = {}
+        self.scene_hold = False
+        self.mic_hold_until = 0.0
+        self.scene_active = False
+        self.tool_reply = False
+        self.story_hold = False
+        self.next_greeting = ''
+    @abstractmethod
+    def start(self) -> None:
+        """Arka planda çalışmaya başlar (bloklamaz)."""
+        return
+    @abstractmethod
+    def stop(self) -> None:
+        return
+    @abstractmethod
+    def send_text(self, text: str) -> None:
+        """Yazılı bir komutu konuşmaya ekler."""
+        return
+    @abstractmethod
+    def set_persona(self, persona: Persona) -> None:
+        """Kişiliği değiştirir; ses/karakter değiştiği için oturum yenilenebilir."""
+        return
+    @abstractmethod
+    def set_mic(self, enabled: bool) -> None:
+        return
+    def reconnect(self) -> None:
+        """Ayar değişince (ör. yeni API anahtarı) oturumu yeniler."""
+        return
+    def set_language(self) -> None:
+        """Konuşma dili değişti (jarvis.language). Varsayılan: oturumu yenile."""
+        self.reconnect()
+    def renamed(self, persona: Persona, greeting: str='') -> None:
+        """Çip adları değişti (jarvis.brand): aynı kişilik yeni adlarla, temiz oturum. `greeting` doluysa (takılı\n        çipin adı değişti) yeni oturum olağan selam yerine onunla açılır. Varsayılan: oturumu yenile."""
+        self.persona = persona
+        if greeting:
+            self.next_greeting = greeting
+        self.reconnect()
+    def announce(self, note: str) -> None:
+        """Uygulamadaki bir olayı (zamanlayıcı bitti…) asistana söyletir. Varsayılan: yok say."""
+        return
+    def announce_wait(self, note: str, wait: float=12.0) -> bool:
+        """announce gibi, ama not asistana gerçekten gittiyse True (anımsatıcı ancak o zaman tamamlanır).\n        Varsayılan: gönderemez."""
+        return False
+    def busy(self) -> bool:
+        """Asistan konuşuyor ya da bir tur sürüyor mu."""
+        return False
+    def idle(self) -> bool:
+        """Kimse konuşmuyor, araç çalışmıyor, cevap beklenmiyor: araya girilebilir."""
+        return not self.busy()
+    def set_voice_volume(self, percent: int) -> None:
+        """Asistanın ses seviyesi (0–150 %). Sesi olmayan beyinler yok sayar."""
+        return
+    def replay_awakening(self) -> None:
+        """Kişiliğin ilk uyanış sahnesini yeniden oynatır (varsa)."""
+        return
+    def restart_with(self, greeting: str) -> None:
+        """Temiz oturum (talimat yeniden kurulur); olağan selam yerine `greeting` gider. İyi sonda kalan çip zaten\n        takılıyken. Varsayılan: notu bırak, oturumu yenile."""
+        self.next_greeting = greeting
+        self.reconnect()
+    def drop_greeting(self) -> None:
+        """Bekleyen açılış sözü gitmesin (★ › TEKRAR OYNA: iyi sonda kalanın [SON] sözü henüz söylenmediyse yeni\n        hikâyede söylenmesin). Varsayılan: uygulamanın notunu at."""
+        self.next_greeting = ''
+    def story_page(self, on: bool) -> None:
+        """ANAHTAR ya da ÇİP TAMİRİ açıldı/kapandı: açıkken komut alınmaz, asistan cevap vermez. Varsayılan: yalnızca\n        bayrak."""
+        self.story_hold = bool(on)
+    def story_pass(self) -> None:
+        """Bu tur sayfa açık olsa da duyulur (anahtarı açan söz). Varsayılan: yok say."""
+        return
+    def send_files(self, parts: list, text: str='', what: str='bu dosyayı') -> None:
+        """Dosya/fotoğraf gönderir. parts: [(\"text\", str) | (\"image\", jpeg_bayt)] (jarvis.attachments).\n\n        `text` kullanıcının sorusudur; boşsa soru beklenir (sesle ya da yazıyla).\n        Görsel alamayan beyinler için varsayılan: yalnızca metin parçaları gider.\n        """
+        body = '\n'.join((value for kind, value in parts if kind == 'text'))
+        self.send_text(f"{body}\n{text or f'(Kullanıcı {what} gönderdi.)'}")
+    def note_typing(self) -> None:
+        """Kullanıcı yazma satırında yazıyor (dosya ekledikten sonra sözünü kesmemek için)."""
+        return
+    def say_scene(self, note: str) -> None:
+        """Bir sahnenin sözünü hemen söyletir (kullanıcı ekranda bir düğmeye bastı)."""
+        return
+    def stage_note(self, note: str) -> None:
+        """Cevap istemeden bağlama not bırakır (kullanıcının sıradaki sözüne nasıl karşılık verileceği)."""
+        return
+    def speak_up(self, note: str, wait: float=20.0) -> bool:
+        """Kendiliğinden söz: sessiz bir anda nota göre konuşur. Sessiz an gelmezse vazgeçer.\n\n        Çağıranı bekletir (en fazla `wait` sn); söz gittiyse True.\n        """
+        return False
